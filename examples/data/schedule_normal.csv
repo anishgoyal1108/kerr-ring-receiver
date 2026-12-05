@@ -1,0 +1,3 @@
+# piecewise-constant pump schedule (LLE units): the normal-dispersion reference point, pump step at tau = 0
+tau_start,tau_end,F0_re,F0_im
+0,30,3.16227766016838,0

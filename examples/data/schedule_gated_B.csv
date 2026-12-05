@@ -1,0 +1,5 @@
+# piecewise-constant pump schedule (LLE units): F0 = F0_re + i F0_im on [tau_start, tau_end)
+# gated pump: on for tau in [0, 12), off until the window ends at 30
+tau_start,tau_end,F0_re,F0_im
+0,12,0.790569415042095,0
+12,30,0,0
