@@ -13,7 +13,7 @@ import ringbudget as rb
 
 ROOT = Path(__file__).resolve().parent
 RESULTS = Path(os.environ.get("RESULTS", ROOT / "results"))
-FIGURES = Path(os.environ.get("FIGURES", ROOT / "report" / "img"))
+FIGURES = Path(os.environ.get("FIGURES", ROOT / "figures"))
 
 POINTS = {
     "normal": dict(Delta=1.0, d2_code=-0.0125, F0=np.sqrt(10.0), m=4, dtau=0.005),
