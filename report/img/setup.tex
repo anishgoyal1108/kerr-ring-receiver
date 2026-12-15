@@ -1,0 +1,21 @@
+\begin{tikzpicture}
+\node[anchor=north west,inner sep=0pt] (pic) at (0,0) {\includegraphics[width=\linewidth]{img/setup.pdf}};
+\path (pic.north west) coordinate (o) (pic.north east) coordinate (e) (pic.south west) coordinate (s);
+\begin{scope}[x={($(e)-(o)$)},y={($(s)-(o)$)},shift={(o)}]
+\node[anchor=center,inner sep=1pt,text=AICNavy,font=\fontsize{9}{10.8}\selectfont] at (0.0900,0.4405) {attenuated laser};
+\node[anchor=south,inner sep=1pt,text=AICNavy,font=\fontsize{9}{10.8}\selectfont] at (0.2300,0.3905) {$+\sqrt N$ or $-\sqrt N$};
+\node[anchor=north,inner sep=1pt,text=F1Gold,font=\fontsize{9}{10.8}\selectfont] at (0.1529,0.5690) {pump, line $0$};
+\node[anchor=south,inner sep=1pt,text=Ink,font=\fontsize{9}{10.8}\selectfont] at (0.4000,0.1570) {Kerr ring};
+\node[anchor=north,inner sep=1pt,text=Ink,font=\fontsize{9}{10.8}\selectfont] at (0.4000,0.5761) {bus};
+\node[anchor=south east,inner sep=1pt,text=AICNavy,font=\fontsize{9}{10.8}\selectfont] at (0.6155,0.2905) {line $+4$};
+\node[anchor=north east,inner sep=1pt,text=UMDRed,font=\fontsize{9}{10.8}\selectfont] at (0.6155,0.7810) {mirror line $-4$};
+\node[anchor=east,inner sep=1pt,text=AICNavy,font=\fontsize{9}{10.8}\selectfont] at (0.6660,0.1405) {local oscillator, $\theta_+$};
+\node[anchor=east,inner sep=1pt,text=UMDRed,font=\fontsize{9}{10.8}\selectfont] at (0.6660,0.9134) {local oscillator, $\theta_-$};
+\node[anchor=center,inner sep=1pt,text=Ink,font=\fontsize{9}{10.8}\selectfont] at (0.7188,0.5357) {balanced detectors};
+\node[anchor=south west,inner sep=1pt,text=AICNavy,font=\fontsize{9}{10.8}\selectfont] at (0.8192,0.3967) {$g_+$};
+\node[anchor=north west,inner sep=1pt,text=UMDRed,font=\fontsize{9}{10.8}\selectfont] at (0.8192,0.6700) {$g_-$};
+\node[anchor=center,inner sep=1pt,text=Ink,font=\fontsize{9}{10.8}\selectfont] at (0.8688,0.5357) {$\Sigma$};
+\node[anchor=north west,inner sep=1pt,text=Ink,font=\fontsize{9}{10.8}\selectfont] at (0.8662,0.5952) {adder};
+\node[anchor=south,inner sep=1pt,text=Ink,font=\fontsize{9}{10.8}\selectfont] at (0.9456,0.4667) {sign of $y$};
+\end{scope}
+\end{tikzpicture}

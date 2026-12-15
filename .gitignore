@@ -1,6 +1,23 @@
 .venv/
+/runs/
 __pycache__/
 *.pyc
-/runs/
 # written by examples/make_history.py
 /examples/data/normal_line0_history.csv
+# release data-v1 (./fetch_upstream.sh): results.zip in release/, unpacked over the repo
+/release/
+/results/
+/figures/
+/logs/
+# written by reproduce/render.sh, or release reports-v1 (./fetch_upstream.sh --reports)
+/report/goyal_789p_advanced_problem.pdf
+/report/Main.tex
+/report/Main_files/
+/report/.quarto/
+/report/img/states.pdf
+/report/img/shots.pdf
+/report/img/entanglement.pdf
+/report/img/budget.pdf
+/report/img/helstrom.pdf
+/report/img/pulse.pdf
+/report/img/decision.pdf

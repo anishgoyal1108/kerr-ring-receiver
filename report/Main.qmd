@@ -1,0 +1,714 @@
+---
+title: "ENEE 789P Advanced Problem: Reading the Sign of a Weak Pulse Through a Pumped Kerr Ring"
+format: pdf
+pdf-engine: xelatex
+output-file: "goyal_789p_advanced_problem.pdf"
+toc: true
+toc-depth: 2
+toc-title: "Table of Contents"
+number-sections: true
+keep-tex: true
+colorlinks: true
+tbl-pos: 'H'
+fig-pos: 'H'
+bibliography: references.bib
+csl: ieee.csl
+link-citations: true
+jupyter: python3
+execute:
+  echo: true
+  warning: false
+include-in-header:
+  text: |
+    \addtokomafont{disposition}{\rmfamily}
+    \renewcommand{\maketitle}{}  % title page comes from title.tex; suppress Quarto's auto title
+    \usepackage{amsmath, xparse}
+    \usepackage{amsfonts}
+    \usepackage{amssymb}
+    \usepackage{physics}
+    \usepackage{bm}
+    \usepackage{graphicx}
+    \usepackage{booktabs}
+    \usepackage{float}
+    \usepackage{needspace}
+    \let\originaltableofcontents\tableofcontents
+    \renewcommand{\tableofcontents}{\begingroup\small\originaltableofcontents\endgroup}
+    \AtBeginDocument{\floatplacement{codelisting}{H}}
+    \usepackage{tikz}
+    \usetikzlibrary{calc}
+    \definecolor{Ink}{HTML}{202124}
+    \definecolor{AICNavy}{HTML}{003054}
+    \definecolor{UMDRed}{HTML}{B5092D}
+    \definecolor{F1Gold}{HTML}{D89B00}
+    \definecolor{Muted}{HTML}{565B62}
+    \newcommand{\pr}{\mathsf{P}}
+    \newcommand{\im}{\mathrm{i}}
+    \newcommand{\idm}{\mathbb{I}}
+    \newcommand{\Nbar}{\bar{N}}
+    \newcommand{\inner}[2]{\left\langle #1, #2 \right\rangle}
+    \DeclareMathOperator{\sinc}{sinc}
+    \DeclareMathOperator{\Var}{Var}
+    \DeclareMathOperator{\Cov}{Cov}
+    \newcommand{\Ex}{\mathbb{E}}
+    \DeclareMathOperator{\arsinh}{arsinh}
+    \newcommand{\Fpsa}{F_{\mathrm{PSA}}}
+    \newcommand{\Fpia}{F_{\mathrm{PIA}}}
+include-before-body:
+  text: |
+    \input{./title.tex}
+    \clearpage
+---
+
+
+\clearpage
+
+# Background {#sec-background}
+
+A pumped Kerr ring couples optical frequencies on opposite sides of the pump. We use that interaction to ask a receiver question: can amplification inside the ring reduce the weak-signal energy needed to read a sign after light is lost?
+
+In class, we talked about the distinction between passive optics and active Gaussian transformations. Lecture 8 makes the relevant point: squeezing mixes an annihilation operator with a creation operator, while passive mode mixing does not [@guha-l08]. The full Kerr interaction is nonlinear and generally non-Gaussian. The Gaussian description used here comes from linearizing around a strong, spatially uniform pump [@chembo2016].
+
+## Sideband coupling {#sec-kerr}
+
+We label the pump resonance $0$ and count comb lines away from it with the integer $m$. The field in the ring, $\psi$, obeys the Lugiato–Lefever equation (LLE, @eq-lle in @sec-app-ring), scaled so that $|\psi|^2$ is the Kerr shift in half-linewidths. We assume the classical field is a spatially uniform pump $\psi_0(\tau)$, which holds at the normal-dispersion operating point and fails once a comb exists.
+
+A weak sideband rides on top of the pump. We write $\psi=\psi_0+s$, keep what's linear in $s$, and the mirror falls out of the algebra:
+$$
+|\psi_0+s|^2(\psi_0+s)
+=|\psi_0|^2\psi_0+2|\psi_0|^2s+\psi_0^2s^*+O(|s|^2).
+$$ {#eq-expand}
+The two copies of $|\psi_0|^2s$ just shift the sideband resonance, through cross-phase modulation. The last term couples the two sidebands. The coefficient of $e^{im\theta}$ in $s^*$ is $s_{-m}^*$, so line $+m$ is driven by the conjugate of line $-m$. That's four-wave mixing: two pump photons become one photon on line $+m$ and one on line $-m$. The corresponding Kerr process obeys $2\omega_0=\omega_{+m}+\omega_{-m}$ on the pump-centered frequency grid [@chembo2016]. Cavity dispersion sets the detuning from that grid. A weak seed therefore produces a mirror **field** to first order, as long as the pump dominates the sidebands. 
+
+For an optical measurement we put back two vacuum ports. The bus port $\hat a_{\mathrm{in}}$ is where we inject and collect light, and the intrinsic port $\hat b_{\mathrm{in}}$ is the ring's own loss, with zero mean and vacuum noise. With $\rho=|\psi_0|^2$, $\delta_m=\Delta+d_{2,\mathrm{code}}m^2-2\rho$ and the escape efficiency $\eta=\kappa_{\mathrm{ex}}/\kappa$, the pair $j=+m,-m$ obeys [@chembo2016]
+$$
+\frac{d\hat a_j}{d\tau}
+=-(1+i\delta_m)\hat a_j+i\psi_0^2\hat a_{-j}^{\dagger}
++\sqrt{2\eta}\,\hat a_{\mathrm{in},j}
++\sqrt{2(1-\eta)}\,\hat b_{\mathrm{in},j}.
+$$ {#eq-drift}
+A weak coherent seed gives both lines a mean amplitude. We group the signal with the conjugate idler and call $s_j$ the total coherent drive on line $j$. In steady state, to first order in the seed, the means solve
+$$
+\begin{pmatrix}1+i\delta_m & -i\psi_0^2\\ i\psi_0^{*2} & 1-i\delta_m\end{pmatrix}
+\begin{pmatrix}a_{+m}\\a_{-m}^*\end{pmatrix}
+=\begin{pmatrix}s_{+m}\\s_{-m}^*\end{pmatrix}.
+$$ {#eq-invert}
+The determinant is $D=1+\delta_m^2-\rho^2$, and the inverse gives the mirror response: a drive $s_{+m}$ puts $i\psi_0^2s_{+m}^*/D$ on line $-m$.
+
+## Continuous-wave reference {#sec-cw}
+
+```{python}
+#| echo: false
+import numpy as np
+import ringbudget as rb
+import matplotlib.pyplot as plt
+plt.style.use("default")
+```
+
+We first consider a steady pump and a steady sideband pair. The detector sees the incident wave minus what the cavity radiates, $\hat a_{\mathrm{out},j}=\hat a_{\mathrm{in},j}-\sqrt{2\eta}\,\hat a_j$. Most of the light goes straight past the ring, the ring leaks back into the same waveguide, and the two interfere (@sec-app-ring checks the sign). With $D=1+\delta_m^2-\rho^2$ the two coefficients of the bus input are
+$$
+G_m=\frac{1-i\delta_m}{D},\qquad K_m=\frac{i\psi_0^2}{D},
+\qquad \mu=1-2\eta G_m,\qquad \nu=-2\eta K_m .
+$$ {#eq-coeff}
+$G_m$ and $K_m$ are the direct and conjugate responses of the linearized steady-state solution. An incident pair $(\alpha,\beta)$ gives $\mu\alpha+\nu\beta^*$ on line $+m$. For this reference we seed one line and keep $\beta=0$; @sec-amplifier then seeds both.
+
+For a lossless pair, the modes $\hat b_{1,2}=(\hat a_{+m}\pm\hat a_{-m})/\sqrt{2}$ see mixing terms $+\nu\hat b_1^\dagger$ and $-\nu\hat b_2^\dagger$. One quadrature stretches and the other contracts. Those are the two opposite squeezers in the beam-splitter construction of HW8 P2 [@guha-l07; @guha-l08; @guha2026]. If we keep only the signal line, the idler enters it as an independent vacuum. What's left is an amplifier that adds noise (HW8 P2 and HW12 P5–6) [@guha2026; @caves1982].
+
+We quantify this with a noise figure $F$, the input SNR over the output SNR. SNR here is the homodyne SNR of Lecture 15, the squared mean of the measured quadrature over its variance. A coherent state with $N$ photons has input SNR $N/(1/4)=4N$. $F=1$ means the ring costs us nothing, and $F=2$ means we need twice the photons. To check the noise scale we take $\eta=1$, $\delta_m=0$ and $\rho=\sqrt2-1$, which gives $G=|\mu|^2=2$. In course units ($\hat a=\hat q+i\hat p$, $[\hat q,\hat p]=i/2$, vacuum variance $1/4$) the output signal variance is $(G+G-1)/4=3/4$ and the squared mean is $GN$. With the numbers of HW12 P5 that gives the homework's homodyne SNR $40/3$ and heterodyne SNR $5$ (@sec-app-ring). @lst-cw in @sec-app-channel sets up this case. The signal line alone gets $F=4N/(4GN/(2G-1))=2-1/G=1.500$, and both lines get 1.000.
+
+We can see that recovery without code. For real positive $\mu$ and $\nu$ in the HW8 phase convention the inverse squeezer gives $\hat q_{\mathrm{in},+}=\mu\hat q_{\mathrm{out},+}-\nu\hat q_{\mathrm{out},-}$, because $\mu^2-\nu^2=1$. We subtract the idler and get the input quadrature back, with the input vacuum's variance $1/4$. The modeled ring has an inaccessible loss port, though, and its cavity takes time to fill. The pulse calculation shows how much of it survives.
+
+\clearpage
+
+# Objective {#sec-objective}
+
+We calculate the total incident signal photons needed to discriminate two equally likely coherent pulses with 1% error. We compare one seeded line, two phase-locked seeded lines, and a bypass with the same loss after the ring. The pump and local oscillators are separate energy inputs.
+
+## Input and measurement {#sec-question}
+
+@fig-setup is the whole experiment in one picture. Three kinds of light go into it, and only one of them carries the unknown.
+
+- **The probe.** Two coherent pulses in the same normalized temporal envelope $u$, on lines $+4$ and $-4$, with amplitudes $s\sqrt{N/2}$ and $s e^{i\phi}\sqrt{N/2}$. The bit is $s=\pm1$; $\phi$ is a calibrated phase relative to the pump. The total is $N$ signal photons. We also keep the single-line reference, $s\sqrt N$ on $+4$ and vacuum on $-4$. No squeezed or entangled light is prepared.
+- **The pump.** A strong classical field on line $0$. It carries no information. It supplies energy for four-wave mixing and sets $\psi_0(\tau)$ in @eq-drift.
+- **The local oscillators.** Two bright coherent pulses at the frequencies of lines $+4$ and $-4$. They never go through the ring. Each one meets its line on the 50:50 beam splitter of a balanced detector, which subtracts the two photocurrents so that the local-oscillator intensity cancels. On line $j$ its envelope $f_j(\tau)e^{i\theta_j}$ does two jobs: the shape $f_j$ picks the temporal mode $\hat B_j$ the detector reads, and the phase $\theta_j$ picks the quadrature. The phases need two references: $\theta_+$ follows the phase of the sender's laser, and $\theta_++\theta_-$ follows twice the pump phase (@sec-app-ring). So we would take the probe, the pump and both local oscillators from one electro-optic comb.
+
+::: {#fig-setup}
+
+```{=latex}
+\resizebox{\linewidth}{!}{\input{img/setup.tex}}
+```
+
+The single-line reference experiment. A weak pulse, $+\sqrt N$ or $-\sqrt N$, enters the bus on line $+4$ with the pump on line $0$. Out come line $+4$ and its mirror line $-4$, each read against its own local oscillator. We weight the readings by $g_+$ and $g_-$ (thick and thin arrows, to scale), add them, and keep the sign of $y$. For the main two-line input, the sender adds a phase-locked pulse on line $-4$ and splits the same total signal energy between the lines; both filters and receiver weights are recomputed.
+
+:::
+
+**Receiver implementation.** The receiver adds its two readings with weights (@sec-receiver). Each weight is two settings on one detector: the local-oscillator phase $\theta_j=\arg(w_{qj}+iw_{pj})$ and a gain $g_j=\sqrt{w_{qj}^2+w_{pj}^2}$. For the single-line reference pulse of @lst-pulse they're $(g_+,\theta_+)=(0.976,\,0.027)$ and $(g_-,\theta_-)=(0.220,\,2.662)$. Nothing inside the ring changes, and we can build the sum in two ways.
+
+1. *Two detectors and an adder.* Each balanced detector integrates its difference current over its local-oscillator pulse and returns one real number $r_j$. We multiply by $g_j$, add, and keep the sign of $y=g_+r_++g_-r_-$. That's arithmetic on two recorded numbers, for an analog circuit or one line of software.
+2. *One detector and a two-color local oscillator.* The same $y$ is one quadrature of the single mode $\hat C=g_+e^{-i\theta_+}\hat B_++g_-e^{-i\theta_-}\hat B_-$. It has unit norm because $g_+^2+g_-^2=1$, and it's 95% line $+4$ and 5% line $-4$ in power. A local oscillator with both colors, amplitudes in the ratio $g_+:g_-$ and phases $\theta_\pm$, reads that quadrature on one balanced detector. This implementation requires the detection bandwidth and integration window to reject the beat between the two colors.
+
+With ideal detectors the two give the same $y$. The first needs the lines separated and two matched detectors, the second a controlled amplitude ratio. We have not built either one.
+
+## Pulse and operating point {#sec-pulse}
+
+We first calculate the single-line reference. We use the normal-dispersion operating point, $\Delta=1$, $d_{2,\mathrm{code}}=-0.0125$ and $F_0=\sqrt{10}$, with 128 lines in the full LLE (@sec-app-ring says why no comb forms at this setting). For $m=4$ the cold detuning is $1-0.0125(4)^2=0.8$. The cavity starts empty at $\tau=0$, and we switch on the pump and send a square seed from $\tau=2$ to $4$, while the pump is still turning on (@fig-pulse). We assume $\eta=0.62$. This is an assumed escape fraction, not a measured device parameter.
+
+![The shaded box is our two-unit seed, sent while the pump (left) is still turning on. On the right, the signal line has a prompt copy of the pulse, and the mirror, which nobody seeded, builds up in the cavity and keeps going after the gate. A box filter that ends at $\tau=4$ would throw that tail away, so our receiver integrates through $\tau=30$. We plot field magnitudes, but both filters keep the complex phase.](img/pulse.pdf){#fig-pulse width=90% fig-pos="ht"}
+
+```{python}
+#| lst-label: lst-pulse
+#| lst-cap: "We specify the pump, the seed gate and the collected modes."
+dt = 0.005
+tau = (np.arange(6000) + 0.5) * dt
+pump = rb.pump_trajectory(np.full(tau.size, np.sqrt(10)), 1.0, dt)
+gate = ((tau >= 2) & (tau < 4)).astype(float)
+zeta = rb.line_detuning(4, 1.0, d2_code=-0.0125)
+ch = rb.propagate(pump, zeta, 0.62, dt, gate, "mean", seed=(1, 0))
+```
+
+```{python}
+#| echo: false
+import matplotlib.pyplot as plt
+ink, blue, orange = "#23364a", "#006c83", "#b14d21"
+plt.rcParams.update({"font.size": 9.5, "axes.spines.top": False,
+                     "axes.spines.right": False, "axes.labelcolor": ink,
+                     "text.color": ink, "legend.frameon": False,
+                     "figure.dpi": 130, "savefig.bbox": "tight"})
+fig, ax = plt.subplots(1, 2, figsize=(7.1, 2.1), layout="constrained")
+for a in ax:
+    a.axvspan(2, 4, color="#efe8d9", zorder=0)
+    a.set_xlim(0, 9)
+    a.set_xlabel(r"Time $\tau=\kappa t/2$")
+ax[0].plot(tau, abs(pump)**2, color=ink, lw=2)
+ax[0].set_ylabel(r"Pump intensity $|\psi_0|^2$")
+ax[1].plot(tau, abs(ch.out_mean[0]), color=blue, lw=2, label="Signal +4")
+ax[1].plot(tau, abs(ch.out_mean[1]), color=orange, lw=2, label="Mirror −4")
+ax[1].set_ylabel(r"Output field magnitude, $N=1$")
+ax[1].legend()
+fig.savefig("img/pulse.pdf", bbox_inches="tight")
+plt.close(fig)
+```
+
+The envelope $u$ has $\int|u|^2d\tau=1$, so its height here is $1/\sqrt{2}$, and $\sqrt N u$ carries $N$ mean incident seed photons. Our reference pulse is $N=1$. On each line we take one filter $f_j$ proportional to the calculated complex output of that pulse, normalize it, and hold it fixed for both signs. The detector reads the mode $\hat B_j=\int_0^{30} f_j^*(\tau)\hat a_{\mathrm{out},j}(\tau)d\tau$. In class, we talked about the local oscillator as both a phase reference and a mode filter [@guha-l16]. Here its pulse shape implements $f_j$. A calibration must measure the output amplitude and phase.
+
+## Output covariance {#sec-noise}
+
+Send the same pulse twice and the homodyne reading still comes out different. To get that spread we need the covariance $V_{kl}=\langle\{\Delta\hat r_k,\Delta\hat r_l\}\rangle/2$ of the collected quadratures $\vec r=(q_+,p_+,q_-,p_-)^T$, with $\Delta\hat r=\hat r-\langle\hat r\rangle$ and $\{A,B\}=AB+BA$ [@guha-l09]. Its diagonal is the spread of each of our four readings, $1/4$ apiece for vacuum ($V=I/4$), and its off-diagonal entries say how two of them move together. A coherent displacement moves the means and leaves $V$ alone, so both signs have the same $V$.
+
+The one thing we had to be careful about is the bus vacuum. Part of it passes the coupler right away, and the same vacuum also drives the cavity. So we can't draw one random fluctuation for the prompt wave and an independent one for the cavity. At the normal-dispersion operating point, drawing them independently inflates the predicted variance of the two-line statistic by a factor of 1.34 (@sec-app-noise has the bookkeeping).
+
+In class, we represented loss by coupling to an unobserved mode. Lecture 14 extends this to the Gaussian-channel description used here [@guha-l14]. It's a pair of real matrices $(X,Y)$ that maps the input mean $\vec d_{\mathrm{in}}$ to $X\vec d_{\mathrm{in}}$ and the input covariance $V_{\mathrm{in}}$ to $XV_{\mathrm{in}}X^T+Y$. The input is the pulse mode $u$ on lines $+4$ and $-4$, and $Y=V-XX^T/4$ is the noise everything else adds. As a test of our numerics we check the complete-positivity condition of HW11 P5, which says a channel must add enough noise to keep the output commutators right. The matrix it tests (@sec-app-noise) has smallest eigenvalue $+0.014$ for @lst-pulse, so the channel is physical.
+
+## Decision rule {#sec-receiver}
+
+On each line the balanced detector reads the quadrature along its local oscillator's phase, in the mode the oscillator's pulse shape picks [@guha-l16]. We multiply each reading by a gain $g_j$ and add:
+$$
+y=\sum_{j=+,-}g_j\operatorname{Re}(e^{-i\theta_j}\hat B_j)=\vec w^T\vec r.
+$$ {#eq-stat}
+On line $j$ the entries of $\vec w$ are $g_j\cos\theta_j$ and $g_j\sin\theta_j$. If $y>0$ we say positive, and if $y<0$ we say negative.
+
+For the single-line reference let $\vec d=X(1,0,0,0)^T$ be the collected displacement per square root of an incident photon. With equal detector efficiency $\eta_d$ we replace $\vec d$ by $\sqrt{\eta_d}\vec d$ and $V$ by $V_d=\eta_d V+(1-\eta_d)I/4$, the pure-loss channel of Lecture 14. From here on $\vec d$ is the detected displacement, and $y$ has mean $\pm\sqrt N\,\vec w^T\vec d$ and variance $\vec w^TV_d\vec w$. By Cauchy–Schwarz the best weights are $\vec w\propto V_d^{-1}\vec d$ (@sec-app-residual), and scaling both gains by the same positive factor doesn't change the sign of $y$.
+
+With the best weights $F=4/(\vec d^TV_d^{-1}\vec d)$ is the input-referred noise figure, and the same solve on the signal's $2\times2$ block gives the one-line receiver. Since $y$ is Gaussian with the same variance under either sign, a decision error occurs when the noise carries $y$ across zero, as in the right panel of @fig-decision. For either receiver that happens with probability
+$$
+P_e=Q\big(\sqrt{4N/F}\big),\qquad
+Q(x)=\frac{1}{\sqrt{2\pi}}\int_x^\infty e^{-t^2/2}\,dt .
+$$
+Here $Q$ denotes the Gaussian tail probability; the Husimi $Q$ distribution uses the same letter for a different object [@guha-l13]. For 1% error a matched ideal homodyne receiver needs $N_0=[Q^{-1}(0.01)]^2/4=1.353$ photons, and $F$ times that is what we need to send. Here $N$ counts seed photons per pulse; @sec-energy accounts separately for the pump and local oscillators.
+
+```{python}
+#| lst-label: lst-read
+#| lst-cap: "We solve for the homodyne weights and convert the SNR to a photon budget."
+from scipy.special import ndtri
+d = ch.X[:, 0]  # positive seed, ideal detection
+w = np.linalg.solve(ch.V, d)
+F = 4 / (d @ w)
+# a common gain leaves the sign decision unchanged
+w = w / np.linalg.norm(w)
+N0 = ndtri(0.01)**2 / 4
+print("Unit weights (q+, p+, q-, p-):", np.round(w, 3))
+print(f"F = {F:.4f}, incident photons = {N0 * F:.3f}")
+```
+
+```{python}
+#| echo: false
+from scipy.stats import chi2, multivariate_normal, norm
+b = rb.receiver(ch, pe=0.01)
+(gp, tp), (gm, tm) = b.lo_two
+P = np.array([[np.cos(tp), np.sin(tp), 0, 0],
+              [0, 0, -np.cos(tm), -np.sin(tm)]])
+mean = np.sqrt(b.N_two) * (P @ d)
+cov = P @ ch.V @ P.T
+xx, yy = np.meshgrid(np.linspace(-2.7, 2.7, 260),
+                     np.linspace(-1.9, 1.9, 200))
+xy = np.stack([xx, yy], axis=-1)
+fig, axes = plt.subplots(1, 2, figsize=(7.1, 2.9), layout="constrained")
+x = np.linspace(-2.9, 2.9, 1201)
+noise = np.sqrt(w @ ch.V @ w)
+for sign, color, label in [(-1, orange, "Negative sign"),
+                            (1, blue, "Positive sign")]:
+    gaussian = multivariate_normal(sign * mean, cov)
+    levels = gaussian.pdf(sign*mean) * np.exp(-chi2.ppf([.9, .5], 2)/2)
+    axes[0].contour(xx, yy, gaussian.pdf(xy), levels,
+                    colors=color, linewidths=[1., 1.8])
+    axes[0].plot(*(sign*mean), marker="+", ms=8, mew=1.7, color=color)
+    curve = norm.pdf(x, sign*np.sqrt(b.N_two)*(w @ d), noise)
+    axes[1].plot(x, curve, lw=2, color=color, label=label)
+    axes[1].fill_between(x, 0, curve, where=sign*x<=0, color=color, alpha=.8)
+axes[0].plot(gm/gp * np.array([-1.9, 1.9]), [-1.9, 1.9],
+             color=ink, ls="--", lw=1.3)
+axes[0].set(xlabel="Signal quadrature", ylabel="Mirror quadrature",
+            xlim=(-2.7, 2.7), ylim=(-1.9, 1.9))
+axes[1].axvline(0, ymax=0.84, color=ink, ls="--", lw=1.3)
+axes[1].set(xlabel="Weighted homodyne reading, y", ylabel="Probability density",
+            ylim=(0, 1.02), xlim=(-2.9, 2.9))
+axes[1].legend(loc="upper center", fontsize=8, ncol=2, columnspacing=.7)
+fig.savefig("img/decision.pdf", bbox_inches="tight")
+plt.close(fig)
+```
+
+![Left: signal against mirror for each sign (signal phase from the full solve, mirror phase shifted by $\pi$ with the minus sign moved onto its gain). Contours enclose 50% and 90% of each distribution, tilted by the correlated noise, and crosses mark the means. The dashed line in each panel is the threshold $y=0$. Right: the weighted reading $y$ at $N=1.597$ photons, with mean $\sqrt{1.597}\,(0.912)=1.153$ and standard deviation $0.496$. Zero sits $Q^{-1}(0.01)=2.33$ standard deviations out, so each shaded wrong-sign tail has area 1%.](img/decision.pdf){#fig-decision width=90% fig-pos="ht"}
+
+The single-line reference gives the mirror a negative weight even though its mean is positive. The mirror predicts enough of the signal noise that subtracting it improves the decision: it removes 14.6% of the variance while costing 5.2% of the mean. The regression calculation and the cases where the sign changes are in @sec-app-residual. This weight belongs to the single-line input; the two-line input gets a fresh solve.
+
+\clearpage
+
+# Results {#sec-results}
+
+## The two states, from sender to detector {#sec-states}
+
+The sender chooses $s=+1$ or $-1$, with equal probability, and prepares
+$$
+|\Psi_s\rangle=|s\sqrt N c_+\rangle_{u,+4}\otimes|s\sqrt N c_-\rangle_{u,-4},
+\qquad |c_+|^2+|c_-|^2=1.
+$$
+The single-line reference uses $(c_+,c_-)=(1,0)$. The two-line input uses $(1,e^{i\phi})/\sqrt2$: the same unknown sign on both lines, with a known relative phase. Each carries $N/2$ photons, so **$N$ always counts the total signal energy**, not the energy of one line. Both preparations have the same squared overlap,
+$$
+|\langle\Psi_+|\Psi_-\rangle|^2=e^{-4N}.
+$$
+In class, we talked about why coherent states cannot be distinguished perfectly: their overlap is nonzero [@guha-l05]. HW5 P6 applies that overlap to binary discrimination [@guha2026]. Splitting the energy between two modes does not make the bit intrinsically easier to read.
+
+![The two hypotheses at $N=1$, shown in canonical bright-mode phase space: the prepared input mode, the output combination selected by the 80%-efficiency receiver, and that same output combination after loss. Blue is the positive sign and orange the negative sign. Filled ellipses have one-standard-deviation semiaxes; crosses are means and dashed circles show vacuum variance $1/4$. This is a two-dimensional marginal of the four-dimensional state, not its full distinguishability. The two-line input phase is optimized for 80% detection, and the output temporal filters are recomputed for that input.](img/states.pdf){#fig-states width=100%}
+
+The ring changes the means by $X$ and the covariance by $XV_{\mathrm{in}}X^T+Y$. Detection loss then changes them to $\sqrt{\eta_d}X\vec d_{\mathrm{in}}$ and $\eta_d V+(1-\eta_d)I/4$. These are the Gaussian channels of Lecture 14 [@guha-l14]. Neither stage can improve optimal distinguishability relative to its own input. The useful comparison below is between **ring then loss** and **the same loss without the ring**. Amplification can protect a quadrature from a later loss without recovering information already lost.
+
+
+## The simulated readings agree with Gaussian predictions {#sec-gaussian-shots}
+
+A linear model predicts Gaussian readings. We test that prediction against the nonlinear 128-line truncated-Wigner simulator, using the two-line inputs at the operating points used below. For each case we regenerate both complex filters, choose the model's 1% photon budget, and draw 20,000 independent trajectory pairs. The opposite signs share the simulator's noise, so this is 20,000 independent pairs, not 40,000 independent shots. After the ring we multiply each weighted reading by $\sqrt{\eta_d}$ and add independent vacuum noise of variance $(1-\eta_d)/4$.
+
+![Single-shot histograms from the nonlinear simulator, with the Gaussian channel predictions overlaid as smooth curves. Each panel has 20,000 shots per sign. The curves are predictions, not fits to the histograms. The threshold is zero.](img/shots.pdf){#fig-shots width=95%}
+
+\needspace{12\baselineskip}
+
+| $\eta$ | $\eta_d$ | $\phi$ | Max. mean $z$ | Max. SD $z$ | Errors, + / − |
+|---:|---:|---:|---:|---:|---:|
+| 0.62 | 1 | $108^\circ$ | 0.32 | 0.07 | 1.00% / 0.93% |
+| 0.62 | 0.7 | $76^\circ$ | 2.12 | 0.44 | 0.97% / 0.92% |
+| 0.62 | 0.5 | $66^\circ$ | 0.51 | 1.39 | 1.08% / 1.18% |
+| 0.48 | 0.5 | $64^\circ$ | 2.21 | 1.42 | 0.96% / 0.95% |
+
+: Nonlinear check at the model's 1% photon budget. Each $z$ is the observed-minus-predicted difference divided by its standard error; maxima are magnitudes over both signs. {#tbl-pair-check tbl-colwidths="[10,10,12,18,18,32]"}
+
+The predeclared requirement was that both signs' means and standard deviations lie within three standard errors of the model in all four cases. All four pass; the largest discrepancy is 2.21 standard errors. Across the eight sign-conditioned samples, the largest absolute skewness is 0.030 and excess kurtosis 0.074, with Gaussian standard errors 0.017 and 0.035 respectively. The checks use $\Delta\tau=0.02$, the mid-Kerr vacuum kick, and $2g/\kappa=10^{-6}$. Recomputing the channel at the report's $\Delta\tau=0.005$ changes each photon budget by less than 0.002%. Skewness and excess kurtosis are additional diagnostics, not proof of an exactly Gaussian distribution. These runs test the model in the stated weak-sideband regime; they do not test a comb state or technical laser noise.
+
+
+## The ring makes nonclassical light {#sec-nonclassical}
+
+For the single-line reference filters of @lst-pulse, the quietest quadrature combination has variance 0.171, or **1.65 dB below vacuum**. That is squeezing of the two collected modes, even though the sender prepares ordinary coherent light. A displacement changes the mean but not this covariance when the filters are fixed.
+
+HW12 P1(b) gives a stronger test [@guha2026]. Partial transpose reverses the sign of $p_-$, so we form $V^{\mathrm{PT}}=\Lambda V\Lambda$, with $\Lambda=\mathrm{diag}(1,1,1,-1)$. In course units the smallest symplectic eigenvalue must be at least $1/4$ for a separable two-mode Gaussian state. Here it is 0.171, below $1/4$: the collected lines are entangled in the Gaussian model. At $\eta_d=0.5$ it is still 0.210.
+
+![Partial-transpose test on the single-line reference output modes as post-ring loss increases. Values below the dashed $1/4$ boundary certify entanglement for this two-mode Gaussian covariance. At zero transmission the detector sees vacuum.](img/entanglement.pdf){#fig-entanglement width=80%}
+
+These are properties of a calculated covariance, not an experimental entanglement measurement. Nor does entanglement alone establish a receiver advantage: the quietest quadrature need not carry the largest displacement. The decision uses mean squared over variance, and the receiver selects its weights accordingly. The two-line budgets below use their own recomputed temporal filters.
+
+
+## When the ring helps {#sec-amplifier}
+
+Lecture 15 (slides 17–23) compares amplification before and after loss [@guha-l15]. Here $\eta_d$ includes everything lost **after** the ring: output coupling, line-separating filters and detector inefficiency. The ring's escape fraction $\eta$ describes a different loss, light that leaves the cavity through an uncollected port.
+
+With a vacuum idler, a phase-insensitive amplifier adds noise; for ideal gain $G>1$ it improves a signal-only homodyne receiver only when $\eta_d<1/2$. With the same sign on both inputs, the phase-aligned bright quadrature is amplified without an unused vacuum idler in that quadrature. If its power gain is $A>1$, Lecture 15 gives
+$$
+N_{\mathrm{PSA}}=N_0\left(1+\frac{1-\eta_d}{\eta_d A}\right),
+\qquad N_{\mathrm{no\ ring}}=\frac{N_0}{\eta_d}.
+$$
+Thus an ideal phase-sensitive amplifier helps at any $\eta_d<1$. For the gain-two squeezer, $A=(\sqrt2+1)^2$; the formula and the channel code both give 1.411, 1.585 and 1.895 photons at $\eta_d=0.8,0.5,0.3$. The finite pulse and the ring's inaccessible loss raise these budgets.
+
+| Post-ring efficiency $\eta_d$ | Sign on one line | Sign on both lines | No ring, same loss |
+|---:|---:|---:|---:|
+| 1.0 | 1.597 | 1.475 | **1.353** |
+| 0.8 | 1.988 | 1.751 | **1.691** |
+| 0.7 | 2.253 | **1.929** | 1.933 |
+| 0.5 | 3.061 | **2.467** | 2.706 |
+
+: Total incident signal photons for 1% error at $\eta=0.62$. Both seeded cases use weighted homodyne on both output lines. The two-line phase is optimized separately at each efficiency. {#tbl-budgets}
+
+![Left: the two input encodings against the same-loss bypass. The two-line curve uses a 7.5-degree phase scan; the table refines the optimum continuously. The shaded 0.50–0.63 interval is transmission through one chip edge alone, an upper limit on total post-ring efficiency. Right: the crossover depends on the collected escape fraction; marked Flower-inspired values are about 0.48 for one collected bus of two and 0.94 for a hypothetical one-bus ring.](img/budget.pdf){#fig-budget width=100%}
+
+**For this pulse and $\eta=0.62$, the ring lowers the homodyne photon budget below $\eta_d\approx0.705$.** At $\eta_d=0.5$ it saves 8.8% of signal photons. At 0.7 the predicted advantage is only about 0.2%; the simulator validates the moments but does not resolve that small advantage directly from error counts. With $\eta=0.95$ the model's crossover rises to 0.873. At ideal detection the ring still loses to no ring.
+
+**The input phase has to stay fixed relative to the pump.** The best relative phases are about $108^\circ$, $76^\circ$ and $66^\circ$ at $\eta_d=1,0.7,0.5$. At 0.5 the phase scan beats no ring over about $110^\circ$; at 0.7 the interval narrows to about $18^\circ$. The worst phase at 0.5 needs 4.178 photons instead of 2.467. These are calibrated input phases, not an extra unknown to estimate from the weak pulse.
+
+**The comparison starts on the chip.** “No ring” means the same chip with the ring tuned away: the pulse still crosses the output edge, and both cases have the same $\eta_d$. A pulse starting in a fibre could skip the chip altogether. In the Flower-inspired two-bus case with 2 dB per edge and perfect detection, sending it through the chip needs 3.38 photons in the fibre, while skipping the chip needs 1.35. The claim is protection of a signal already on the chip. It is not an improvement for fibre light that can avoid the chip, and it is not a saving in total energy: pump and local-oscillator energy are excluded.
+
+The published edge-coupler estimates are 2–3 dB per edge [@flower2024, p. 14; @xu2026, p. 16]. With no filter or detector loss at all, that already gives $\eta_d=0.50$–0.63. Total post-ring efficiency has not been measured for this proposed receiver. Using the papers' coupling parameters as single-ring scenarios gives the following comparison; it is not a prediction for propagation through their full lattices.
+
+| Parameters used | Collected $\eta$ | Crossover $\eta_d$ | Saved at 2 dB | Saved at 3 dB |
+|:--|---:|---:|---:|---:|
+| Flower, two equal buses, one collected | 0.48 | 0.644 | 0.4% | 4.8% |
+| Xu, two equal buses assumed, one collected | 0.47 | 0.639 | 0.2% | 4.5% |
+| Assumed report value | 0.62 | 0.705 | 3.0% | 8.8% |
+| Xu parameters, hypothetical one bus | 0.90 | 0.841 | 11.9% | 19.4% |
+| Flower parameters, hypothetical one bus | 0.94 | 0.865 | 13.6% | 21.2% |
+
+: Model savings relative to the same-loss bypass, counting the output edge as the only post-ring loss. Unrounded escape fractions and a 7.5-degree phase scan are used in this table. {#tbl-published tbl-colwidths="[40,15,15,15,15]"}
+
+Flower fits $\kappa_{\mathrm{ex}}/2\pi\approx30$ GHz per bus and $\kappa_{\mathrm{in}}/2\pi\approx2$ GHz to an add-drop ring [@flower2024, p. 13]. One collected bus gives $30/(30+30+2)=0.484$; removing the other bus would give $30/(30+2)=0.938$. Xu estimates intrinsic loss 0.35 GHz and uses external coupling 3 GHz in lattice simulations [@xu2026, pp. 24, 28]; the analogous single-ring fractions are $3/6.35$ and $3/3.35$. The 0.62 used here matches neither device. The two-bus scenarios benefit only marginally; the one-bus figures require a different device. The earlier escape sweep with one seeded line is retained in @sec-cavity.
+
+### Counting pump and local-oscillator energy {#sec-energy}
+
+The photon budgets above measure the weak signal needed for a decision. To include the light that powers the ring and the receiver, we count incident optical energy at the chip bus for the signal and pump, and at the homodyne receivers for the local oscillators:
+$$
+E_{\mathrm{opt}}=\sum_{j=\pm}N_j\hbar\omega_j
++\int P_{\mathrm p}(t)\,dt
++\sum_{j=\pm}\int P_{\mathrm{LO},j}(t)\,dt.
+$$
+The last sum is over the two receiver branches (or the two colors of one local oscillator). It counts the supplied light once, including light later lost; the amplified output is not another energy input. This is an optical budget, not electrical wall-plug energy. Laser efficiencies and receiver electronics are not specified.
+
+**Pump cost for the main result.** The normalization in @sec-app-lab gives $P_{\mathrm p}=|F_0|^2\kappa^2\hbar\omega_{\mathrm p}/(8\eta g)$ and $dt=2\,d\tau/\kappa$. Writing $\epsilon=2g/\kappa$, the incident pump photon count is therefore
+$$
+N_{\mathrm p}=\frac{1}{2\eta\epsilon}\int |F_0(\tau)|^2\,d\tau
+=\frac{10\times30}{2(0.62)(10^{-6})}
+\approx2.42\times10^8.
+$$
+This uses the nonlinear checks' $\epsilon=10^{-6}$ and charges the whole pump interval, from the empty cavity at $\tau=0$ through collection at $\tau=30$, to one decision. At an illustrative pump wavelength of 1550 nm this is about 31.0 pJ. The 50%-transmission result saves only $2.706-2.467=0.239$ signal photons, about 0.0306 aJ at that wavelength. Thus the pump cost is roughly a billion times the signal saving. For an isolated decision with equal local-oscillator energy in both receivers and the bypass pump switched off, the ring uses more total optical energy. Sharing a pump across decisions would require a specified repetition schedule; the present calculation starts each pulse with an empty cavity.
+
+**Local-oscillator cost.** For constant powers over specified gates, $E_{\mathrm{LO}}=\sum_j P_{\mathrm{LO},j}T_{\mathrm{LO},j}$. The ideal homodyne model fixes the mode shapes and phases but does not specify these powers, so it does not determine a numerical local-oscillator energy or a complete numerical total. A fair comparison must state the oscillator energy for both ring and bypass; two output readings do not by themselves require twice the total oscillator energy. Measured oscillator powers and gate durations would complete this budget. Finite oscillator strength and detector electronic noise would also need checking before treating that receiver as ideal.
+
+
+
+## How far from the best possible measurement {#sec-helstrom}
+
+The best fixed Gaussian measurement on these two collected modes is weighted homodyne (@sec-answers). The Helstrom bound allows any quantum measurement. For equal priors,
+$$
+P_e^{\mathrm{H}}=\frac12\left(1-\frac12\|\rho_+-\rho_-\|_1\right).
+$$
+For the bare coherent pair this reduces to $\tfrac12[1-\sqrt{1-e^{-4\eta_dN}}]$, the HW5 P6 formula. For the mixed ring outputs we construct the displaced Gaussian density matrices in two-mode Fock space and evaluate their trace distance.
+
+| $\eta_d$ | Ring homodyne | Ring Helstrom | No-ring homodyne | No-ring Helstrom |
+|---:|---:|---:|---:|---:|
+| 1.0 | 1.475 | 1.020 | 1.353 | 0.807 |
+| 0.8 | 1.751 | 1.204 | 1.691 | 1.009 |
+| 0.5 | 2.467 | 1.658 | 2.706 | 1.614 |
+
+: Total photons for 1% error with the sign on both lines. Each ring state uses the phase that minimizes its homodyne budget; we do not optimize that phase again for the Helstrom measurement. {#tbl-helstrom tbl-colwidths="[10,22,22,23,23]"}
+
+![Homodyne and Helstrom budgets for the same two-line ring-output states. The gap is room for a non-Gaussian receiver, not a demonstrated hardware improvement.](img/helstrom.pdf){#fig-helstrom width=80%}
+
+The two-mode cutoffs of 16, 20 and 24 Fock states per mode agree to much better than the three decimals shown. For comparison, with only one input line seeded the ring Helstrom budgets are 1.077 and 1.345 at $\eta_d=1$ and 0.8, versus homodyne's 1.597 and 1.988. At 50% efficiency the two-line ring helps homodyne relative to the bypass, yet its Helstrom budget remains above the bypass's 1.614. A receiver-specific advantage is not a universal improvement in distinguishability. This report calculates a binary error probability, not a channel capacity.
+
+\clearpage
+
+# Further Analysis {#sec-analysis}
+
+## Channel interpretation and receiver optimality {#sec-answers}
+
+**The ring as two one-mode channels.** HW11 A13(a) [@guha2026] writes a Gaussian channel as one block of a symplectic matrix. The system output is $X$ times the system input plus $Z$ times the environment input, and $Y=ZV_EZ^T$, which is $ZZ^T/4$ for our vacuum inputs. We do not build $Z$. We get $Y$ from @sec-noise and test it with the complete-positivity condition that A13(b) derives from the dilation (@sec-app-channel lists the environment).
+
+*Signal in, signal out.* Here $X=0.986\,I_2$ and $Y=0.0589\,I_2$. The channel is phase insensitive, because @eq-drift keeps its form when the signal turns by $\varphi$ and the mirror by $-\varphi$ (@sec-app-ring). Our filter absorbs the phase of the mean, so $X$ is a multiple of $I_2$. Its determinant $\kappa=\det X=0.973$ is below one, so it's in the attenuator family of A13(i). Complete positivity needs at least $(1-\kappa)/4=0.0067$ of added noise per quadrature, and the ring adds 0.0589, nearly nine times the floor. Read on one line, our ring is a 12% loss followed by a small gain. In the standard form of such a channel, that's a pure loss of transmissivity 0.881 followed by a quantum-limited amplifier of gain 1.104 (@lst-class). Together they give the one-line noise figure 1.242, which is just the one-line budget over the no-ring one, 1.681/1.353.
+
+*Signal in, mirror out.* Here $X=0.256\,\mathrm{diag}(1,-1)$, with $\det X=-0.066$. A negative determinant marks a phase-conjugating channel, the $\nu\alpha^*$ of HW8 P2(d). Its noise floor is $(1+|\det X|)/4=0.266$, and the ring adds 0.298. So the mirror is a noisy conjugate copy of the signal. The two channels share an environment that correlates their noise and turns the mirror weight negative (@sec-receiver).
+
+**Best among fixed Gaussian measurements on the two collected modes, and no further.** A13(g) models a Gaussian measurement as a Gaussian POVM whose seed state has covariance $V_M$. The outcome is Gaussian, with the mean of the measured state and covariance $V+V_M$. Homodyne is a limit of this and heterodyne a member (@sec-app-channel), and a Gaussian unitary before the detectors only changes $V_M$. Our two signs share $V$ and have means $\pm\sqrt N\,\vec d$, so for any such measurement the best decision has error $Q\big(\sqrt{N\,\vec d^{\,T}(V+V_M)^{-1}\vec d}\,\big)$. Since $V_M\succeq0$, $(V+V_M)^{-1}$ is never larger than $V^{-1}$, and weighted homodyne reaches $\vec d^{\,T}V^{-1}\vec d$. So our receiver is the best fixed Gaussian measurement on the two collected modes, joint measurements included. Heterodyne on both lines reaches a signal-to-noise ratio of 1.77 per photon against 3.39 for ours (@lst-optimal). The optimality statement has a limited scope.
+
+Non-Gaussian receivers lie outside this class; @sec-helstrom quantifies their possible advantage. We also fix the temporal filters by the output-mean rule rather than optimizing them against the noise. Finally, these budgets belong to the specified pulse and ring, not to every operating point.
+
+## Limits of the model {#sec-failed}
+
+**Filters can throw away the pulse.** A square filter ending with the seed discards the cavity tail. In one settled-pump test it left only 0.068 squared units of displacement per photon. Reading the mirror reduced 34.13 photons to 8.83, but both receivers were poor. We therefore specify the collected temporal modes, rather than treating a large mirror benefit as a sufficient result.
+
+**The pump transient and noise integration matter.** A settled-pump approximation underestimates this short pulse's single-line-input budgets by about 4–5%. In the nonlinear simulator, adding vacuum after the whole Kerr step originally made the variance about 2.4% too small at $\Delta\tau=0.02$. Splitting the Kerr step around the kick repaired that bias. An earlier timestep comparison missed its 3.3-standard-error cutoff at 3.49; the larger confirmatory run gave 2.08. Both records are retained.
+
+**The input and operating regime set the claim.** In the earlier 75 configurations with one seeded line and $\eta_d=1$ or 0.8, the ring never beat the same-loss bypass. The new result changes the input and varies the later loss; it does not overturn those runs. The pair model requires weak sidebands on a uniform pump. On a stationary roll pattern its mean response missed a full multimode linearization by 42% and 50% on the two lines. A comb/no-comb decision, pump technical noise and phase drift require a different calculation.
+
+## Independent numerical checks {#sec-validation}
+
+The two-line checks are in @sec-gaussian-shots. The earlier single-line model was checked in three steps. First, 17 deterministic tests of the conventions against the course and the continuous-wave calculations pass. Second, two independent solvers redo the propagation. One carries complex second moments forward and differs from our $X$ and $V$ by at most $3.7\times10^{-7}$ and $4.7\times10^{-7}$ in four finite-window cases. The other carries the output filters backward to the two baths and matches both noise figures to one part per million in three cases, including @lst-pulse.
+
+| Pump and pulse | Gaussian prediction | Ensemble estimate | Errors, + / − |
+|:----------------|----------------:|----------------:|----------------:|
+| Normal dispersion | 0.220 dB | $0.216\pm0.005$ dB | 8,027 / 8,086 |
+| Gated below threshold | 0.117 dB | $0.121\pm0.003$ dB | 8,011 / 8,001 |
+
+: Mirror benefits at ideal detection, with one standard error (settings in @sec-app-lab). {#tbl-mc}
+
+Third, a truncated-Wigner ensemble of the nonlinear 128-line LLE tests the one-pair reduction (@tbl-mc, @sec-app-lab). Each draw starts from the vacuum Wigner function of Lecture 13 [@guha-l13], evolves under the classical split-step LLE and is read with the filters and weights of @eq-stat. At a **5%** seed budget we expect 8,000 errors per sign in 160,000 pairs, and the 1% budgets use the Gaussian tail law. These are the corrected runs (@sec-failed), and they reproduce the negative mirror weight (@sec-app-residual).
+
+
+At the gated point the mean response differs from the linear prediction by 0.44% at $10^4$ input photons and 4.3% at $10^5$. So we use the model only while the sidebands stay small next to a spatially uniform pump. A patterned background couples more lines: lines $m$ and $n$ pair through every pair of classical lines $A_j$ and $A_k$ with $m+n=j+k$ [@guidry2023]. Pump noise, Raman noise and a wandering phase reference sit outside our vacuum model, and require a separate model.
+
+\clearpage
+
+# Conclusion {#sec-use}
+
+For the specified pulse, a phase-locked pair can reduce the signal photons needed by a homodyne receiver when amplification precedes sufficient output loss. The comparison in @tbl-budgets is the practical result: the benefit depends on both the input phase and the collected escape fraction. Ideal detection favors the bypass.
+
+This is a receiver calculation for weak sidebands on a uniform pump. It does not establish a total-energy saving or describe comb switching. A device comparison would require measured escape efficiency, output transmission, phase stability, and local-oscillator power. The pump accounting in @sec-energy already rules out an energy saving for an isolated decision under the stated schedule.
+
+The course connection is the ordering of a Gaussian channel and a measurement. We propagate the prepared states, retain the shared vacuum noise, and choose the measured quadrature from its displacement and covariance. The Helstrom comparison in @sec-helstrom shows how much remains outside this fixed Gaussian receiver.
+
+
+\clearpage
+
+# References {.unnumbered}
+
+::: {#refs}
+:::
+
+\clearpage
+
+# Appendix {.unnumbered}
+
+```{=latex}
+\setcounter{subsection}{0}
+\renewcommand{\thesubsection}{\Alph{subsection}}
+```
+
+## Reproducing the results {#sec-app-repro}
+
+The code and the source of this report are in the repository <https://github.com/anishgoyal1108/kerr-ring-receiver>. Its release `data-v1` holds the results: the raw quadratures of every nonlinear run, the tables, the figures and the log of each script. The rendered report is in `reports-v1`. The code needs Python 3.13 with the package versions in `requirements.lock`, which `uv` installs. The download uses the GitHub command line tool `gh`, and rendering needs Quarto and XeLaTeX.
+
+```bash
+git clone https://github.com/anishgoyal1108/kerr-ring-receiver
+cd kerr-ring-receiver
+uv venv                        # Python 3.13, from .python-version
+uv pip install -r requirements.lock
+./fetch_upstream.sh            # download, check and unpack the results
+reproduce/report.sh --quick    # rerun all but the nonlinear runs
+reproduce/report.sh            # rerun everything from scratch
+reproduce/render.sh            # render this report
+```
+
+`fetch_upstream.sh` compares every download with a checksum stored in the repository. `reproduce/report.sh` reruns the scripts of @tbl-scripts into a separate folder, then compares what each one prints with the released log, line by line, and each figure with the released one. With `--quick` the two ensemble scripts read the released quadratures and repeat only the analysis, which takes a few minutes. The full run takes roughly two and a half hours on 16 cores.
+
+| Script | What it computes | Where it appears |
+|:---|:-------------|:-------|
+| `s01_single_line.py` | The 75 settings with one seeded line and the escape sweep | @sec-failed, @tbl-cavity |
+| `s02_solvers.py` | Two solvers that don't use our channel code | @sec-validation |
+| `s03_ensembles.py` | The nonlinear ensembles with one seeded line | @tbl-mc, @sec-app-residual |
+| `s04_kick_bias.py` | The variance error from where the vacuum kick goes | @sec-failed |
+| `s05_two_line_check.py` | The four nonlinear checks with both lines seeded | @tbl-pair-check |
+| `s06_budgets.py` | Photon budgets, crossover and Helstrom bounds | @tbl-budgets, @tbl-helstrom |
+| `s07_device_numbers.py` | Published coupling rates, phase windows, pump cost | @tbl-published, @sec-energy |
+| `s08_comb_background.py` | The pair model against a stationary roll pattern | @sec-failed |
+| `s09_figures.py` | The figures of the results section | @sec-results |
+
+: The scripts, in the order they run. The channel and the receiver are in the package `ringbudget`, which the listings in this report import. {#tbl-scripts tbl-colwidths="[30,42,28]"}
+
+The other numbers come from the listings, which run when the report renders. The nonlinear runs draw their noise in batches, each with its own fixed seed, so `reproduce/report.sh --resume` continues a stopped run from the batches already saved.
+
+**Other inputs.** Three examples use the same package. `examples/ex1_course_anchor.py` repeats the course amplifier, and `examples/ex2_lab_units.py` starts from laboratory units (@sec-app-lab). `examples/ex3_supplied_trajectory.py` takes a pump history through `--history`, as a CSV with columns `tau,psi_re,psi_im` at uniform time steps, where the field is the line-zero Fourier coefficient in the normalization of @eq-lle. It returns the photon budget and the local-oscillator phases and gains.
+
+## Ring equations and conventions {#sec-app-ring}
+
+Let $A$ be the intracavity field, normalized so that $|A|^2$ is the photon number. We use $\psi=\sqrt{2g/\kappa}\,A$, where $g$ is the Kerr shift per photon and $\kappa=\kappa_{\mathrm{ex}}+\kappa_0$ is the loaded energy decay rate. In time $\tau=\kappa t/2$ the pump-driven LLE is [@lugiato1987; @kippenberg2018]
+$$
+\partial_\tau\psi=-(1+i\Delta)\psi
++i\frac{d_{2,\mathrm{LLE}}}{2}\partial_\theta^2\psi
++i|\psi|^2\psi+F_0(\tau).
+$$ {#eq-lle}
+Each term has a plain meaning. The $-\psi$ is loss: in the time $\tau=\kappa t/2$ a free field decays as $e^{-\tau}$. $\Delta$ is the detuning of the pump laser from the cold resonance, in units of the half-linewidth $\kappa/2$. The $\partial_\theta^2$ term is dispersion. The resonances aren't equally spaced, so line $m$ sits off the comb grid. The term $i|\psi|^2\psi$ is the Kerr effect, where light in the ring shifts the resonance in proportion to its intensity. We scaled $\psi$ so that $|\psi|^2$ is that shift in half-linewidths. $F_0$ is the pump that comes in from the bus. Lecture 8 identifies the Kerr Hamiltonian $\chi\hat N^2$ as a non-Gaussian interaction [@guha-l08]. The driven, damped mean-field equation adds the cavity dynamics [@karpov2020]. Here $\theta$ is position around the ring, and the Fourier component $e^{im\theta}$ picks up $-m^2$ under the second derivative. In the split-step implementation the resulting frequency shift is $d_{2,\mathrm{code}}m^2$, so we use $d_{2,\mathrm{LLE}}=2d_{2,\mathrm{code}}$.
+
+For a uniform pump, the dispersion term in @eq-lle vanishes. We check its stability before applying the pair model.
+
+With a constant pump the pair has growth rates $-1\pm\sqrt{\rho^2-\delta_m^2}$, and the stationary calculation of @sec-cw needs a stable uniform state. For a stationary pump we set its time derivative to zero, and its intensity then obeys $|F_0|^2=\rho[1+(\Delta-\rho)^2]$. At the specified drive the stable uniform solution has $\rho=2.661$ and $\delta_4=-4.522$. The setting is called `normal` because it has normal dispersion in the sign convention used here. The code treats $d_{2,\mathrm{code}}>0$ as anomalous dispersion, and this setting has $d_{2,\mathrm{code}}=-0.0125$. Every $\delta_m$ is then at most $-4.32$, so $\rho^2-\delta_m^2<1$ and no line has net gain. Here “net gain” means exponential growth of an unforced sideband, not amplification of an injected pulse. At these detuning and dispersion settings the largest $\rho^2-\delta_m^2$ over $m=1,\ldots,64$ and any nonnegative settled pump intensity is 0.325, below the instability threshold 1. Below-threshold amplification is still possible, as the gain-two example shows. The uniform pump is the whole classical state, and no comb is born from the flat state. The gated reference point in @tbl-mc uses anomalous dispersion with $\rho=0.5$ and $\delta_4=0$; it remains below the sideband instability threshold. A pulse sent during pump turn-on sees a different detuning at every time step, so we follow $\psi_0(\tau)$ over the pulse.
+
+**The phase references.** This receiver needs two references. In @eq-coeff the signal mean is $\mu\alpha$ and the mirror mean is $\nu\alpha^*$, with $\nu\propto\psi_0^2$. Rotate the seed by $\varphi$, and the signal mean turns by $+\varphi$ while the mirror mean turns by $-\varphi$. Rotate the pump by $\varphi_p$, and the signal mean stays put while the mirror mean turns by $2\varphi_p$. The pulse obeys the same rule, because @eq-drift keeps its form when we replace $\psi_0$ by $\psi_0e^{i\varphi_p}$ and $\hat a_{-m}$ by $\hat a_{-m}e^{2i\varphi_p}$. So $\theta_+$ has to follow the phase of the sender's laser, and $\theta_++\theta_-$ has to follow twice the pump phase. That's $\omega_{+m}+\omega_{-m}=2\omega_0$, written for phases. A common electro-optic comb could provide the pump, probe and local oscillators with a shared phase reference (@sec-question).
+
+**The through port.** In @sec-cw the coupler is a beam splitter like the one in the pure-loss model of Lecture 14, and energy conservation fixes the relative minus sign in $\hat a_{\mathrm{out},j}=\hat a_{\mathrm{in},j}-\sqrt{2\eta}\,\hat a_j$. We check the sign with the pump off and $\delta_m=0$. The cavity field is then $\sqrt{2\eta}\,a_{\mathrm{in}}$, and the output is $(1-2\eta)a_{\mathrm{in}}$. It vanishes at $\eta=1/2$, which is critical coupling. With seeds on both lines, the two parts of $\mu\alpha+\nu\beta^*$ add in phase when $\arg\alpha+\arg\beta=\arg\nu-\arg\mu$ modulo $2\pi$. That phase sum is a knob we can calibrate.
+
+**The noise-scale check against HW12.** In the gain-two case of @sec-cw, HW12 P5(e) sets $\eta=0.5$ and $|\alpha|^2=10$, and the loss leaves five photons. For those five we get homodyne SNR $10/(3/4)=40/3$. Heterodyne reads both quadratures at once and adds $1/4$ of vacuum to each (Lecture 16), so for one segment HW12 P5(b)(iii) gives $10/(3/4+3/4+1/2)=5$.
+
+## Noise propagation {#sec-app-noise}
+
+Here's the common bus noise of @sec-noise, written out. We let $x$ hold the four intracavity quadratures and $z$ the four accumulated output integrals. $G_f$ multiplies each complex field by $f_j^*$ in real quadrature coordinates. The noise increments are
+$$
+\begin{aligned}
+ dx &= A x\,d\tau+\sqrt{2\eta}\,dW_b+\sqrt{2(1-\eta)}\,dW_i,\\
+ dz &= -\sqrt{2\eta}\,G_f x\,d\tau+G_f\,dW_b .
+\end{aligned}
+$$ {#eq-common}
+Here $A$ is the real form of @eq-drift, and each bath has $\operatorname{Cov}(dW)=I\,d\tau/4$. The same $dW_b$ appears in both rows, so the instantaneous cross-covariance of the noise terms is $\sqrt{2\eta}\,G_f^T d\tau/4$. The minus sign in the drift of $z$ comes from the through-port boundary condition of @sec-cw. 
+
+For the stacked vector $(x,z)$ we propagate $\dot\Sigma=M\Sigma+\Sigma M^T+D$. Here $M$ holds the drift blocks of @eq-common and $D$ is the covariance per unit time of the two noise terms. We start with cavity vacuum and zero accumulated output. We advance each step by a matrix exponential, with the controls sampled at its midpoint. The final lower-right block is $V$. We also push four unit input displacements through the same drift, and their four collected means are the columns of $X$. The input is the pulse mode $u$ on lines $+4$ and $-4$, and $X$ says how its four quadratures reach the four collected ones. $Y$ is the noise everything else adds: the vacuum from the loss port and the bus vacuum outside our pulse mode. The input mode is in vacuum apart from its displacement, so $V_{\mathrm{in}}=I/4$ and $Y=V-XX^T/4$.
+
+The complete-positivity condition of HW11 P5 is $Y+i(\Omega-X\Omega X^T)/4\succeq0$. Here $\Omega$ has one block $\begin{pmatrix}0&1\\-1&0\end{pmatrix}$ per line, so $[\hat r_k,\hat r_l]=i\Omega_{kl}/2$. The condition says a channel must add enough noise to keep the output commutators right. A channel with too little $Y$ would let the output violate the uncertainty relation (Lecture 14). We use it as a test of our numerics [@guha2026; @guha-l14; @guha-l15]. The numerical check is reported in @sec-noise.
+
+The same normalization fixes the complex vacuum noise in the nonlinear simulator. In a vacuum Wigner sample the physical cavity amplitude has $\mathbb E|A_m|^2=1/2$, so our normalized mode has $\mathbb E|\psi_m|^2=g/\kappa$. In one short time step the fresh complex noise has mean-square size $2(g/\kappa)\,\Delta\tau$. We draw independent real and imaginary parts with half that variance each. Amplitude-only noise fluctuates along a single quadrature. A noise amplitude must specify its timestep, Fourier normalization, and whether it describes the standing field or a fresh increment. For the example ring of @sec-app-lab, $g/\kappa=10^{-8}$. Its stationary per-line vacuum rms is $10^{-4}$, and at $\Delta\tau=0.02$ its fresh per-step complex rms is $2\times10^{-5}$. The standing-field variance and the per-step noise variance are different quantities.
+
+## Receiver weights and mirror residual {#sec-app-residual}
+
+**Mirror residual.** @lst-read assigns a negative weight to $q_-$ despite its positive mean. We can see why by conditioning on the signal reading. In the two filters, at ideal detection, $d_{q+}=0.986$ and $d_{q-}=0.256$, while $V_{q+q+}=0.302$ and $V_{q-q+}=0.134$. For the noise around either mean, the best linear guess of the mirror's fluctuation from the signal's has slope $0.134/0.302$. If we subtract that fraction of the whole signal reading from the mirror reading, we also subtract $0.438$ of the positive-sign displacement, which leaves $0.256-0.438=-0.182$ per unit seed. A negative weight turns this residual into evidence for a positive sign.
+
+Of the 24 mean-filter cases with one seeded line, 22 have a negative mirror weight.
+
+**Why the noise slope beats the mean slope.** Take the ideal squeezer of HW8 P2(d). The seed enters through one input port, but vacuum enters through both. For real positive $\mu$ and $\nu$ the two outputs are $\mu\hat a_{\mathrm{in},+}+\nu\hat a_{\mathrm{in},-}^\dagger$ and $\mu\hat a_{\mathrm{in},-}+\nu\hat a_{\mathrm{in},+}^\dagger$. A seed $\sqrt N$ on the first port gives means $\mu\sqrt N$ and $\nu\sqrt N$, a mean slope of $\nu/\mu$. Each input vacuum adds $\mu\nu/4$ to the covariance of $q_+$ and $q_-$, and the variance of $q_+$ is $(\mu^2+\nu^2)/4$. So the noise slope and the residual are
+$$
+\frac{2\mu\nu}{\mu^2+\nu^2}>\frac{\nu}{\mu},
+\qquad
+\nu-\frac{2\mu\nu}{\mu^2+\nu^2}\,\mu=-\frac{\nu}{\mu^2+\nu^2}.
+$$ {#eq-slopes}
+The inequality holds because $\mu^2-\nu^2=1$. The second expression is the residual per $\sqrt N$, and it's negative at every gain. It's the minus sign of the inverse squeezer in @sec-cw. For the gain-two amplifier of @lst-cw the slopes are $0.943$ and $0.707$, and the residual is $-1/3$. In our lossy, detuned pulse the slopes are $0.444$ and $0.259$.
+
+**When the sign flips.** Intrinsic loss adds vacuum that the two lines don't share, and that lowers the noise slope. In our gated run with an eight-unit pulse and $\eta=0.62$ the mean slope is $1.003$ and the noise slope is $0.830$. The noise slope no longer beats the mean slope, and the best mirror weight there is positive.
+
+**The best weights.** In @sec-receiver, $y$ has mean $\pm\sqrt N\,\vec w^T\vec d$ and variance $\vec w^TV_d\vec w$, and we want the weights that maximize $(\vec w^T\vec d)^2/(\vec w^TV_d\vec w)$. Cauchy–Schwarz on $V_d^{1/2}\vec w$ and $V_d^{-1/2}\vec d$ caps this ratio at $\vec d^{\,T}V_d^{-1}\vec d$, and $\vec w\propto V_d^{-1}\vec d$ reaches the cap.
+
+**The full four-quadrature version.** The scalar regression above explains the negative mirror weight on $q_\pm$. The full solve handles the phase correlations too. We split $\vec d$ and $V$ into signal and mirror blocks, $\vec d=(\vec d_+,\vec d_-)$ with $V_{++}$, $V_{--}$ and the cross block $C$. The part of the mirror reading that the signal reading can't predict has displacement and covariance
+$$
+\vec d_{-|+}=\vec d_--C^TV_{++}^{-1}\vec d_+,
+\qquad
+V_{-|+}=V_{--}-C^TV_{++}^{-1}C .
+$$ {#eq-resid}
+This part is uncorrelated with the signal reading. Two uncorrelated Gaussian readings add their signal-to-noise ratios, so
+$$
+\frac{4}{F_{\mathrm{two}}}=\frac{4}{F_{\mathrm{one}}}
++\vec d_{-|+}^{\,T}V_{-|+}^{-1}\vec d_{-|+}.
+$$ {#eq-add}
+The mirror weights are $V_{-|+}^{-1}\vec d_{-|+}$ up to the common gain. So the sign of the mirror weight follows the residual, and the mirror helps exactly when the residual is nonzero. @lst-resid evaluates these three statements.
+
+```{python}
+#| lst-label: lst-resid
+#| lst-cap: "We separate the mirror reading into the part the signal predicts and the residual."
+Vpp, C, Vmm = ch.V[:2, :2], ch.V[:2, 2:], ch.V[2:, 2:]
+# noise regression of the mirror on the signal
+K = C.T @ np.linalg.inv(Vpp)
+# mirror displacement the signal cannot predict
+resid = d[2:] - K @ d[:2]
+Vcond = Vmm - K @ C
+snr_one = d[:2] @ np.linalg.solve(Vpp, d[:2])
+snr_res = resid @ np.linalg.solve(Vcond, resid)
+print("Residual (q-, p-):", np.round(resid, 3))
+print(f"Residual variance: {Vcond[0, 0]:.4f} per quadrature")
+print(f"4/F: {snr_one:.3f} + {snr_res:.3f} = {snr_one + snr_res:.3f}")
+print(f"Mirror phase: {np.arctan2(resid[1], resid[0]):.3f} rad")
+```
+
+The residual has a $q_-$ part of $-0.182$ and a $p_-$ part of $+0.095$. The $p_-$ quadrature carries no mean. It's still correlated with $q_+$ through the detuned cavity, so it also reports on the signal noise. The two parts set the mirror phase. We convert each pair of weights from @lst-read to a gain $g_j=\sqrt{w_{qj}^2+w_{pj}^2}$ and a phase $\theta_j=\arg(w_{qj}+iw_{pj})$. We get $(g_+,\theta_+)=(0.976,0.027)$ and $(g_-,\theta_-)=(0.220,2.662)$ in radians. The optical reference on each line has envelope $f_j(\tau)e^{i\theta_j}$.
+
+We also checked the sign of the weight directly in the corrected 128-line ensemble. The residual mirror displacement along $q_-$ was $-0.1816\pm0.0022$ per square root of a seed photon, and the linear channel predicts $-0.1823$. The fitted mirror weight was $-0.1947\pm0.0022$, against a predicted $-0.1947$. This check uses the raw quadratures, before we reduce them to an error count.
+
+## Gaussian-channel calculations {#sec-app-channel}
+
+These are the listings behind @sec-cw, @sec-answers and @sec-cavity. All but the first use the channel `ch` of @lst-pulse.
+
+**The gain-two check.** @lst-cw builds the steady, lossless ring of @sec-cw with $G=2$ and prints its two noise figures, 1.500 for the signal line and 1.000 for both lines.
+
+```{python}
+#| lst-label: lst-cw
+#| lst-cap: "We reproduce the gain-two homework amplifier in the ring model."
+import numpy as np
+import ringbudget as rb
+
+cw = rb.cw_channel(rho=np.sqrt(2) - 1, delta=0, eta=1)
+ref = rb.receiver(cw, seed=(1, 0))
+print(f"Noise figures: signal {ref.F_one:.3f}, pair {ref.F_two:.3f}")
+```
+
+**The state at the detectors.** @lst-state gets the symplectic eigenvalues of $V$ from $i\Omega V$, the purity $1/(16\sqrt{\det V})$ of a two-mode state in course units, and the smallest and largest variance over all combinations of the four quadratures. The eigenvalues are 0.270 and 0.282, against 0.25 twice for a pure state, hence the purity 0.82. The quietest combination has variance 0.171, which is 1.65 dB below vacuum. Our receiver doesn't read that one, because it carries little of the mean. It reads the combination with the largest squared mean over variance, where the variance is 0.2456 with unit-norm weights.
+
+```{python}
+#| lst-label: lst-state
+#| lst-cap: "We compute the purity and the squeezing of the two-mode state at the detectors."
+Om = np.kron(np.eye(2), [[0, 1], [-1, 0]])
+nu = np.sort(np.abs(np.linalg.eigvals(1j * Om @ ch.V).real))[::2]
+lam = np.linalg.eigvalsh(ch.V)
+print("Symplectic eigenvalues:", np.round(nu, 3), "(vacuum 0.25)")
+print(f"Purity: {1 / (16 * np.sqrt(np.linalg.det(ch.V))):.3f}")
+print(f"Smallest and largest variance: {lam[0]:.3f}, {lam[-1]:.3f}")
+print(f"Squeezing: {10 * np.log10(lam[0] / 0.25):.2f} dB")
+```
+
+**Which modes are environment.** @sec-noise takes the pulse mode on both lines as the input system. For the two one-mode channels that start at the signal input, we move the pulse mode on line $-4$ into the environment. The environment inputs are then that mode, the two fields of the intrinsic loss port, and every bus mode outside the pulse mode $u$. The system is the pulse mode on line $+4$. One environment output is the collected mirror mode, which we measure, and the rest is light we do not or can't collect. @lst-class does this when it subtracts only the signal block of $XX^T/4$ from $V$. It then writes the phase-insensitive signal channel in standard form. A pure loss of transmissivity $\eta_e$ followed by a quantum-limited amplifier of gain $G_e$ has $\kappa=G_e\eta_e$ and added noise $[G_e(1-\eta_e)+(G_e-1)]/4$. Solving for our channel gives $\eta_e=0.881$ and $G_e=1.104$, and the one-line noise figure $1+4y/\kappa=1.242$ follows from those two numbers.
+
+```{python}
+#| lst-label: lst-class
+#| lst-cap: "We classify the one-mode channels from the signal input to the signal output and to the mirror output."
+Xs, Xm = ch.X[:2, :2], ch.X[2:, :2]
+ks, km = np.linalg.det(Xs), np.linalg.det(Xm)
+ys = np.sqrt(np.linalg.det(ch.V[:2, :2] - Xs @ Xs.T / 4))
+ym = np.sqrt(np.linalg.det(ch.V[2:, 2:] - Xm @ Xm.T / 4))
+print(f"To the signal: det X = {ks:.4f}, added noise {ys:.4f}, "
+      f"floor {(1 - ks) / 4:.4f}")
+print(f"To the mirror: det X = {km:.4f}, added noise {ym:.4f}, "
+      f"floor {(1 + abs(km)) / 4:.4f}")
+Ge = (4 * ys + ks + 1) / 2
+print(f"Loss, then amplifier: transmissivity {ks / Ge:.3f}, gain {Ge:.3f}")
+print(f"One-line noise figure from these: {1 + 4 * ys / ks:.3f}")
+```
+
+**Two other members of the class.** In the Gaussian-POVM model of @sec-answers, homodyne is the limit where $V_M$ vanishes along the measured quadrature and diverges along its conjugate, and heterodyne has $V_M=I/4$. @lst-optimal compares our receiver with heterodyne detection on both lines and then applies A13(g) to our two readings. The signal reading alone has variance 0.302. If we use the mirror record only to predict the noise on the signal, as in the conditional covariance $V_B-C(V_F+V_M)^{-1}C^T$, the variance falls to 0.2456. That's with the signal gain held at one, and it's the most noise this mirror reading can cancel. It isn't the best receiver, because the mirror reading also carries the sign, and subtracting that much of it removes mean. The signal-to-noise ratio barely moves, from 3.218 to 3.224. The best weights use about half of that mirror gain. They cancel less noise, keep more mean, and reach 3.388. So the mirror is a witness of the noise and also a weak copy of the sign, and the best weight balances the two.
+
+```{python}
+#| lst-label: lst-optimal
+#| lst-cap: "We compare our receiver with heterodyne detection and with a receiver that only cancels noise."
+snr = lambda VM: d @ np.linalg.solve(ch.V + VM, d)
+print(f"Weighted homodyne: {snr(0 * ch.V):.3f} per photon")
+print(f"Heterodyne on both lines: {snr(np.eye(4) / 4):.3f} per photon")
+(gp, tp), (gm, tm) = rb.receiver(ch, pe=0.01).lo_two
+uB = np.array([np.cos(tp), np.sin(tp)])
+uF = np.array([np.cos(tm), np.sin(tm)])
+vB, vF = uB @ ch.V[:2, :2] @ uB, uF @ ch.V[2:, 2:] @ uF
+c, mB, mF = uB @ ch.V[:2, 2:] @ uF, uB @ d[:2], uF @ d[2:]
+cases = [("signal alone", 0.0), ("cancel most noise", -c / vF),
+         ("best weights", gm / gp)]
+for name, k in cases:
+    m, v = mB + k * mF, vB + 2 * k * c + k * k * vF
+    print(f"{name:>17}: mirror gain {k:.3f}, mean {m:.3f}, "
+          f"variance {v:.4f}, SNR {m * m / v:.3f}")
+```
+
+
+### Escape efficiency with one seeded line {#sec-cavity}
+
+This supporting sweep holds the normalized pump, pulse and filter rule fixed, seeds only line $+4$, and assumes ideal post-ring detection. “One line” and “two lines” here count the outputs read, not the seeded inputs. At $\eta=1$ the weighted readings recover the no-ring budget; uncollected cavity loss prevents that recovery at lower $\eta$. The physical pump power changes as the escape fraction changes.
+
+| $\eta$ | One line | Two lines | No ring | Mirror benefit |
+|:---|---:|---:|---:|---:|
+| 0.50 | 1.671 | 1.613 | 1.353 | 0.154 dB |
+| 0.62 | 1.681 | 1.597 | 1.353 | 0.220 dB |
+| 0.80 | 1.648 | 1.516 | 1.353 | 0.361 dB |
+| 0.90 | 1.610 | 1.444 | 1.353 | 0.475 dB |
+| 1.00 | 1.563 | 1.353 | 1.353 | 0.626 dB |
+
+: Photons for 1% error at ideal detection, by escape efficiency $\eta$. {#tbl-cavity}
+
+**The escape-efficiency sweep.** @lst-cavity reruns the channel of @lst-pulse at five escape efficiencies and changes nothing else. It prints the rows of @tbl-cavity.
+
+```{=latex}
+\needspace{15\baselineskip}
+```
+
+```{python}
+#| lst-label: lst-cavity
+#| lst-cap: "We change only the escape efficiency of the cavity."
+for eta in (0.5, 0.62, 0.8, 0.9, 1.0):
+    ring = rb.propagate(pump, zeta, eta, dt, gate, "mean", seed=(1, 0))
+    r = rb.receiver(ring, pe=0.01)
+    print(f"eta = {eta:4.2f}: one line {r.N_one:.3f}, two lines {r.N_two:.3f}, "
+          f"no ring {r.N_bypass:.3f}, benefit {r.mirror_gain_dB:.3f} dB")
+```
+
+## Physical units and ensemble settings {#sec-app-lab}
+
+**Pump normalization.** The physical conversion depends on the loaded linewidth and the Kerr shift per photon, as well as the collected coupling fraction [@karpov2020; @chembo2016]. We keep these quantities explicit below rather than assigning a material-dependent Kerr coefficient to an unmeasured device.
+
+**A physical ring.** For a real device we use the loaded linewidth $\kappa/2\pi$, the bus share $\eta$, the Kerr shift $g$, the mode-spacing curvature $D_2$ and the bus pump power $P$. Then $|F_0|^2=8\eta g P/(\kappa^2\hbar\omega)$ and $d_{2,\mathrm{code}}=D_2/\kappa$, and $E=N\hbar\omega$ turns the photon budget into joules. For example, at 1550 nm we used a 100 MHz loaded linewidth, $g/2\pi=1$ Hz, $D_2/2\pi=6.25$ MHz, zero cold pump detuning and a 1 mW pump. We sent a 5 ns seed at 60 ns, collected through 100 ns, and set $\eta=0.62$ and $\eta_d=0.8$. That gives **0.417 aJ** on one line, **0.416 aJ** on two and **0.217 aJ** on the bypass at 1% error. The mirror benefit there is 0.015 dB, and we would not add a second detector for it. These are design values for specified inputs. We would need a calibrated ring and measured pulse shapes before quoting an experimental sensitivity.
+
+**How the ensemble check works.** The truncated-Wigner check of @sec-validation draws the starting field of every line from the vacuum Wigner function of Lecture 13 [@guha-l13], a Gaussian with variance $1/4$ per quadrature. Both ports get fresh vacuum at each step, and each draw then evolves under the classical split-step LLE. Averages over draws give symmetrically ordered moments. The method drops the third-order terms of the Wigner equation, which scale with the Kerr shift per photon. We project the through-port field onto the same two filters, apply the weights of @eq-stat and count wrong signs. Each pair of opposite signs shares one noise draw, and different pairs use independent ones, so the noise cancels in the difference of the two means. Both runs in @tbl-mc use $\eta=0.62$ and $2g/\kappa=10^{-6}$, and the gated one uses $\Delta=0$, $d_{2,\mathrm{code}}=0.0625$ and $F_0=\sqrt{0.625}$ until $\tau=12$.
+
+\clearpage
+
+# AI Disclosure {.unnumbered}
+
+We used AI tools for clarification, drafting and formatting, and assistance with simulation implementation and numerical checks. All reported results are calculations or simulations; the device parameters are stated assumptions or cited literature values. The scripts and saved results are identified in @sec-app-repro.
